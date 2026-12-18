@@ -1,6 +1,6 @@
 {
 	"name": "@sharablework/connector-snowflake",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"license": "Apache-2.0",
 	"type": "module",
 	"description": "The Snowflake connector (spec §4, phase 6 warehouse connectors): a programmatic access token at the customer's account, tables and views from the catalog, filtered live reads, and summaries run in Snowflake (aggregate push-down)",
@@ -32,7 +32,7 @@
 		}
 	},
 	"dependencies": {
-		"@sharablework/connector-sdk": "^0.1.0",
+		"@sharablework/connector-sdk": "^0.2.0",
 		"@sharablework/metadata": "^0.1.0"
 	},
 	"peerDependencies": {

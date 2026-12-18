@@ -108,4 +108,22 @@ describe('Snowflake connector', () => {
 			problem: 'credentials_expired',
 		});
 	});
+
+	it('declares and validates structured SDK connectOptions', () => {
+		expect(sf.manifest.connectOptions).toEqual([
+			expect.objectContaining({
+				name: 'account',
+				kind: 'domain',
+				required: true,
+				prefix: 'https://',
+				suffix: '.snowflakecomputing.com',
+				placement: 'inline',
+			}),
+		]);
+		expect(sf.resolveKeyOptions?.({ account: 'myorg-myaccount' })).toEqual({
+			site: 'myorg-myaccount.snowflakecomputing.com',
+			values: { account: 'myorg-myaccount' },
+		});
+		expect(() => sf.resolveKeyOptions?.({ account: '' })).toThrow(/Snowflake account/);
+	});
 });

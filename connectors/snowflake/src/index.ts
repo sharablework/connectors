@@ -351,6 +351,18 @@ export function snowflakeConnector(): Connector {
 			name: 'snowflake',
 			label: 'Snowflake',
 			contractVersion: CONTRACT_VERSION,
+			connectOptions: [
+				{
+					name: 'account',
+					kind: 'domain',
+					label: 'Your Snowflake account',
+					required: true,
+					prefix: 'https://',
+					suffix: '.snowflakecomputing.com',
+					placeholder: 'orgname-account',
+					placement: 'inline',
+				},
+			],
 			auth: { kind: 'apiKey' },
 			capabilities: {
 				catalog: true,
@@ -370,6 +382,11 @@ export function snowflakeConnector(): Connector {
 			placeholder: 'xy12345.us-east-2.aws or myorg-myaccount',
 			help: 'The start of the address you open Snowflake at, before .snowflakecomputing.com.',
 			normalize: normaliseAccount,
+		},
+		resolveKeyOptions(options) {
+			const raw = typeof options.account === 'string' ? options.account.trim() : '';
+			if (!raw) throw new Error('Give your Snowflake account.');
+			return { site: normaliseAccount(raw), values: { account: raw } };
 		},
 		keyHelp:
 			'In Snowflake: your user menu → Settings → Authentication → Programmatic access tokens → Generate new token. The connection reads with that user’s role and default warehouse.',

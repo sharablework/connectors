@@ -203,8 +203,8 @@ importers:
   connectors/salesforce:
     dependencies:
       '@sharablework/connector-sdk':
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.2.0
+        version: 0.2.0
       '@sharablework/metadata':
         specifier: ^0.1.0
         version: 0.1.0
@@ -215,8 +215,8 @@ importers:
   connectors/snowflake:
     dependencies:
       '@sharablework/connector-sdk':
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.2.0
+        version: 0.2.0
       '@sharablework/metadata':
         specifier: ^0.1.0
         version: 0.1.0
@@ -581,6 +581,9 @@ packages:
 
   '@sharablework/connector-sdk@0.1.0':
     resolution: {integrity: sha512-NJfaEz5TvMCoiGCr31G/jP5ir8iT7uzNm4P2UbhoyESiwTu26kvNMA/+pyPuRe6aeAl5ZQQHQv04w16U41V6tQ==, tarball: https://npm.pkg.github.com/download/@sharablework/connector-sdk/0.1.0/ede15419166f5b1066d0a70265561a2aee34aafb}
+
+  '@sharablework/connector-sdk@0.2.0':
+    resolution: {integrity: sha512-x129X9DcyEGFxyCZ0JmqLTOcYFDzAGGRsvEfjkmYiUVzEB9/yr8kZcTo3d9yjgmRoIdQ3D1BNtdoQsRfbTWvCQ==, tarball: https://npm.pkg.github.com/download/@sharablework/connector-sdk/0.2.0/6af8711de4838b0cc984d01e7112d1e04198cabd}
 
   '@sharablework/expressions@0.1.0':
     resolution: {integrity: sha512-FJROdqnq7Q5UmTX2+YCMR+Bg9MKqiUJ0GtFb3ITfcvE1sjY2ijnGIwjUqC0/8AsGPAGsJcWNmosQGC/fdSIcOQ==, tarball: https://npm.pkg.github.com/download/@sharablework/expressions/0.1.0/8843bff7f070b9a6d919b3639720c9a9af77a54c}
@@ -1242,6 +1245,11 @@ snapshots:
   '@rolldown/pluginutils@1.1.2': {}
 
   '@sharablework/connector-sdk@0.1.0':
+    dependencies:
+      '@sharablework/metadata': 0.1.0
+      hono: 4.13.27
+
+  '@sharablework/connector-sdk@0.2.0':
     dependencies:
       '@sharablework/metadata': 0.1.0
       hono: 4.13.27
