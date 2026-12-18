@@ -2,11 +2,11 @@
 #
 # Triggers:
 #   1. Push a release tag `vX.Y.Z` (e.g. `git tag v0.1.0 && git push origin v0.1.0`)
-#   2. Manual workflow_dispatch (supports dry-run checks, prerelease tags, or version overrides)
+#   2. Manual workflow_dispatch (supports dry-run checks, prerelease tags, GitHub Packages or npmjs, version overrides)
 #
 # Authentication:
-#   - Preferred: npm Trusted Publishing (OIDC) configured per package on npmjs.com (`id-token: write`).
-#   - Alternative: repository secret `NPM_TOKEN` (Granular Access Token with publish rights on @sharablework).
+#   - GitHub Packages (`registry: github`): uses built-in `GITHUB_TOKEN` (`packages: write`).
+#   - npmjs (`registry: npmjs`): npm Trusted Publishing (OIDC, `id-token: write`) or repository secret `NPM_TOKEN`.
 name: Publish npm packages
 
 on:
@@ -26,14 +26,22 @@ on:
         description: "Optional version override (e.g. 0.1.0 or 0.2.0-beta.1); defaults to package.json versions"
         type: string
         required: false
+      registry:
+        description: "Target package registry"
+        type: choice
+        default: github
+        options:
+          - github
+          - npmjs
       dry_run:
-        description: "Dry run (verify tarballs without publishing to npmjs)"
+        description: "Dry run (verify tarballs without publishing)"
         type: boolean
         default: true
 
 permissions:
   contents: read
   id-token: write
+  packages: write
 
 concurrency:
   group: publish-npm
@@ -51,6 +59,15 @@ jobs:
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
+      - name: Configure GitHub Packages auth
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "@sharablework:registry=https://npm.pkg.github.com"
+            echo "//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}"
+          } >> "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+          pnpm config set --location global "//npm.pkg.github.com/:_authToken" "$GITHUB_TOKEN"
       - name: Install dependencies
         run: |
           if [ -f pnpm-lock.yaml ]; then
@@ -69,37 +86,54 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_REGISTRY: ${{ inputs.registry }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ "$EVENT" = "push" ]; then
             VERSION="${REF_NAME#v}"
             TAG="latest"
             if [[ "$VERSION" == *-* ]]; then TAG="next"; fi
+            REGISTRY="https://registry.npmjs.org"
+            REGISTRY_KIND="npmjs"
             DRY_RUN="false"
           else
             VERSION="$INPUT_VERSION"
             TAG="${INPUT_TAG:-latest}"
+            REGISTRY_KIND="${INPUT_REGISTRY:-github}"
+            if [ "$REGISTRY_KIND" = "github" ]; then
+              REGISTRY="https://npm.pkg.github.com"
+            else
+              REGISTRY="https://registry.npmjs.org"
+            fi
             DRY_RUN="${INPUT_DRY_RUN:-true}"
           fi
           {
             echo "version=$VERSION"
             echo "tag=$TAG"
+            echo "registry=$REGISTRY"
+            echo "registry_kind=$REGISTRY_KIND"
             echo "dry_run=$DRY_RUN"
           } >> "$GITHUB_OUTPUT"
 
       - run: pnpm build:packages
 
-      - name: Publish to npmjs
+      - name: Publish packages
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ARGS=(--tag "${{ steps.opts.outputs.tag }}")
+          if [ "${{ steps.opts.outputs.registry_kind }}" = "github" ]; then
+            export NODE_AUTH_TOKEN="$GITHUB_TOKEN"
+          else
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+          fi
+          ARGS=(--tag "${{ steps.opts.outputs.tag }}" --registry "${{ steps.opts.outputs.registry }}")
           if [ -n "${{ steps.opts.outputs.version }}" ]; then
             ARGS+=(--set-version "${{ steps.opts.outputs.version }}")
           fi
           if [ "${{ steps.opts.outputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)
-          else
+          elif [ "${{ steps.opts.outputs.registry_kind }}" = "npmjs" ]; then
             ARGS+=(--provenance)
           fi
           pnpm publish:packages "${ARGS[@]}"

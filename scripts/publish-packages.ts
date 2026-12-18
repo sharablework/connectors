@@ -1,11 +1,12 @@
 /**
- * Publish Apache-2.0 `@sharablework/connector-*` packages to npmjs.
+ * Publish Apache-2.0 `@sharablework/connector-*` packages to npmjs or GitHub Packages.
  *
- * Idempotent: checks `npm view <name>@<version> version` first and skips any version already on npmjs.
+ * Idempotent: checks `npm view <name>@<version> version` first and skips any version already published.
  *
  * Usage:
  *   pnpm publish:packages --dry-run
  *   pnpm publish:packages --tag latest --provenance
+ *   pnpm publish:packages --registry https://npm.pkg.github.com
  *   pnpm publish:packages --set-version 0.2.0 --dry-run
  */
 import { execFileSync } from 'node:child_process';
@@ -16,16 +17,12 @@ import { CONNECTOR_PACKAGES } from './build-packages.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
-function isPublished(name: string, version: string): boolean {
+function isPublished(name: string, version: string, registry: string): boolean {
 	try {
-		const out = execFileSync(
-			'npm',
-			['view', `${name}@${version}`, 'version', '--registry=https://registry.npmjs.org'],
-			{
-				stdio: ['ignore', 'pipe', 'ignore'],
-				encoding: 'utf8',
-			},
-		).trim();
+		const out = execFileSync('npm', ['view', `${name}@${version}`, 'version', `--registry=${registry}`], {
+			stdio: ['ignore', 'pipe', 'ignore'],
+			encoding: 'utf8',
+		}).trim();
 		return out === version;
 	} catch {
 		return false;
@@ -50,11 +47,14 @@ function main(): void {
 	const { values } = parseArgs({
 		options: {
 			tag: { type: 'string', default: 'latest' },
+			registry: { type: 'string', default: 'https://registry.npmjs.org' },
 			'dry-run': { type: 'boolean', default: false },
 			provenance: { type: 'boolean', default: false },
 			'set-version': { type: 'string' },
 		},
 	});
+	const registry = values.registry.replace(/\/+$/, '');
+	const isNpmjs = registry === 'https://registry.npmjs.org';
 	const selected = CONNECTOR_PACKAGES.filter((dir) => existsSync(join(ROOT, dir, 'package.json')));
 
 	if (values['set-version']) {
@@ -76,8 +76,8 @@ function main(): void {
 			skipped++;
 			continue;
 		}
-		if (!values['dry-run'] && isPublished(pkg.name, pkg.version)) {
-			console.log(`- skipping ${pkg.name}@${pkg.version} (already published on npmjs)`);
+		if (!values['dry-run'] && isPublished(pkg.name, pkg.version, registry)) {
+			console.log(`- skipping ${pkg.name}@${pkg.version} (already published on ${registry})`);
 			skipped++;
 			continue;
 		}
@@ -87,8 +87,10 @@ function main(): void {
 			'public',
 			'--tag',
 			values.tag,
+			'--registry',
+			registry,
 			'--no-git-checks',
-			...(values.provenance ? ['--provenance'] : []),
+			...(values.provenance && isNpmjs ? ['--provenance'] : []),
 			...(values['dry-run'] ? ['--dry-run'] : []),
 		];
 		console.log(`→ pnpm ${args.join(' ')} (${pkg.name}@${pkg.version})`);
