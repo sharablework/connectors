@@ -59,6 +59,7 @@ jobs:
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
       - name: Configure GitHub Packages auth
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

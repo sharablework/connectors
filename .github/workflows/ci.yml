@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Configure GitHub Packages read auth
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
