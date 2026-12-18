@@ -34,6 +34,6 @@
 	"dependencies": {
 		"@sharablework/connector-sdk": "^0.2.0",
 		"@sharablework/metadata": "^0.1.0",
-		"hono": "^4.13.16"
+		"hono": "^5.0.3"
 	}
 }
