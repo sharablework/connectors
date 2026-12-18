@@ -420,6 +420,12 @@ export function salesforceLoginUrl(input: string): string {
 	);
 }
 
+const SALESFORCE_ICON_SVG =
+	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 45"><g fill="#00A1E0">' +
+	'<circle cx="12.5" cy="23.5" r="11.5"/><circle cx="23.5" cy="14" r="13"/><circle cx="39" cy="15.5" r="11.5"/>' +
+	'<circle cx="51.5" cy="22.5" r="11.5"/><circle cx="43" cy="29.5" r="9.5"/><circle cx="27.5" cy="31.5" r="12"/>' +
+	'<circle cx="16" cy="28" r="9"/></g></svg>';
+
 export function salesforceConnector(config: SalesforceConfig): Connector {
 	const fallback = (config.loginUrl ?? 'https://login.salesforce.com').replace(/\/$/, '');
 	const token = async (fetchImpl: typeof fetch, params: Record<string, string>, site?: string): Promise<Credential> => {
@@ -470,6 +476,41 @@ export function salesforceConnector(config: SalesforceConfig): Connector {
 			name: 'salesforce',
 			label: 'Salesforce',
 			contractVersion: '1',
+			brand: {
+				iconUrl: `data:image/svg+xml,${encodeURIComponent(SALESFORCE_ICON_SVG)}`,
+				buttonStyle: 'branded-light',
+			},
+			connectOptions: [
+				{
+					name: 'sandbox',
+					kind: 'boolean',
+					label: 'Sandbox',
+					placement: 'advanced',
+				},
+				{
+					name: 'subdomain',
+					kind: 'domain',
+					label: 'Custom domain (optional)',
+					prefix: 'https://',
+					suffix: '.my.salesforce.com',
+					placeholder: 'acme',
+					stripSuffixes: [
+						'.my.salesforce-setup.com',
+						'.lightning.force.com',
+						'.sandbox.my.salesforce-setup.com',
+						'.sandbox.lightning.force.com',
+					],
+					when: [
+						{
+							field: 'sandbox',
+							equals: true,
+							suffix: '.sandbox.my.salesforce.com',
+							placeholder: 'acme--dev',
+						},
+					],
+					placement: 'advanced',
+				},
+			],
 			auth: { kind: 'oauth2', scopes: ['api', 'refresh_token', 'offline_access'] },
 			capabilities: {
 				catalog: true,
@@ -498,6 +539,23 @@ export function salesforceConnector(config: SalesforceConfig): Connector {
 				placeholder: 'acme.my.salesforce.com',
 				help: 'The address you open Salesforce at. Leave it empty for login.salesforce.com, or type "sandbox" for a sandbox.',
 				normalize: salesforceLoginUrl,
+			},
+			resolveOptions(options) {
+				const sandbox = Boolean(options.sandbox);
+				const rawSub = typeof options.subdomain === 'string' ? options.subdomain.trim() : '';
+				const values: Record<string, string | boolean> = {
+					sandbox,
+					...(rawSub ? { subdomain: rawSub } : {}),
+				};
+				if (!rawSub) {
+					return sandbox ? { site: salesforceLoginUrl('sandbox'), values } : { values };
+				}
+				const candidate = /^[a-z0-9-]+$/i.test(rawSub)
+					? sandbox
+						? `${rawSub}.sandbox.my.salesforce.com`
+						: `${rawSub}.my.salesforce.com`
+					: rawSub;
+				return { site: salesforceLoginUrl(candidate), values };
 			},
 			authorizeUrl: ({ redirectUri, state, site }) =>
 				`${(site ?? fallback).replace(/\/$/, '')}/services/oauth2/authorize?${new URLSearchParams({

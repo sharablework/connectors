@@ -288,4 +288,27 @@ describe('signing in at the org’s own address', () => {
 			/^https:\/\/login\.salesforce\.com\//,
 		);
 	});
+
+	it('resolves structured SDK connectOptions (sandbox + My Domain) and rejects non-Salesforce hosts', () => {
+		expect(sf.manifest.brand?.buttonStyle).toBe('branded-light');
+		expect(sf.manifest.connectOptions?.map((f) => f.name)).toEqual(['sandbox', 'subdomain']);
+		expect(sf.auth?.resolveOptions?.({ sandbox: false, subdomain: '' })).toEqual({
+			values: { sandbox: false },
+		});
+		expect(sf.auth?.resolveOptions?.({ sandbox: true, subdomain: '' })).toEqual({
+			site: 'https://test.salesforce.com',
+			values: { sandbox: true },
+		});
+		expect(sf.auth?.resolveOptions?.({ sandbox: false, subdomain: 'acme' })).toEqual({
+			site: 'https://acme.my.salesforce.com',
+			values: { sandbox: false, subdomain: 'acme' },
+		});
+		expect(sf.auth?.resolveOptions?.({ sandbox: true, subdomain: 'acme--dev' })).toEqual({
+			site: 'https://acme--dev.sandbox.my.salesforce.com',
+			values: { sandbox: true, subdomain: 'acme--dev' },
+		});
+		expect(() => sf.auth?.resolveOptions?.({ sandbox: false, subdomain: 'login.evil.example' })).toThrow(
+			/isn't a Salesforce address/,
+		);
+	});
 });
