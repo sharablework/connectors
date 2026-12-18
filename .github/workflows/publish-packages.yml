@@ -1,0 +1,105 @@
+# Automated npm publishing for Apache-2.0 @sharablework/connector-* packages.
+#
+# Triggers:
+#   1. Push a release tag `vX.Y.Z` (e.g. `git tag v0.1.0 && git push origin v0.1.0`)
+#   2. Manual workflow_dispatch (supports dry-run checks, prerelease tags, or version overrides)
+#
+# Authentication:
+#   - Preferred: npm Trusted Publishing (OIDC) configured per package on npmjs.com (`id-token: write`).
+#   - Alternative: repository secret `NPM_TOKEN` (Granular Access Token with publish rights on @sharablework).
+name: Publish npm packages
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "npm dist-tag"
+        type: choice
+        default: latest
+        options:
+          - latest
+          - next
+      version:
+        description: "Optional version override (e.g. 0.1.0 or 0.2.0-beta.1); defaults to package.json versions"
+        type: string
+        required: false
+      dry_run:
+        description: "Dry run (verify tarballs without publishing to npmjs)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build & publish @sharablework/connector-*
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install
+          fi
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      - name: Determine publish flags
+        id: opts
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT" = "push" ]; then
+            VERSION="${REF_NAME#v}"
+            TAG="latest"
+            if [[ "$VERSION" == *-* ]]; then TAG="next"; fi
+            DRY_RUN="false"
+          else
+            VERSION="$INPUT_VERSION"
+            TAG="${INPUT_TAG:-latest}"
+            DRY_RUN="${INPUT_DRY_RUN:-true}"
+          fi
+          {
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+            echo "dry_run=$DRY_RUN"
+          } >> "$GITHUB_OUTPUT"
+
+      - run: pnpm build:packages
+
+      - name: Publish to npmjs
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          ARGS=(--tag "${{ steps.opts.outputs.tag }}")
+          if [ -n "${{ steps.opts.outputs.version }}" ]; then
+            ARGS+=(--set-version "${{ steps.opts.outputs.version }}")
+          fi
+          if [ "${{ steps.opts.outputs.dry_run }}" = "true" ]; then
+            ARGS+=(--dry-run)
+          else
+            ARGS+=(--provenance)
+          fi
+          pnpm publish:packages "${ARGS[@]}"
