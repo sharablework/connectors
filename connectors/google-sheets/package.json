@@ -1,6 +1,6 @@
 {
 	"name": "@sharablework/connector-google-sheets",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"license": "Apache-2.0",
 	"type": "module",
 	"description": "The Google Sheets connector (spec §10.9): OAuth, each sheet tab as an object with its header row as fields, reads, appends and edits",

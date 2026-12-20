@@ -30,6 +30,7 @@ import {
 	type FieldType,
 	inferFieldType,
 	matchesFilter,
+	RESERVED_FIELD_NAMES,
 	toApiName,
 } from '@sharablework/metadata';
 
@@ -232,19 +233,43 @@ function cell(v: unknown): string | number | boolean {
 	return String(v);
 }
 
+const RESERVED = new Set(RESERVED_FIELD_NAMES);
+const MAX_API_NAME = 63;
+
+function withSuffix(base: string, suffix: string): string {
+	const clean = base.slice(0, Math.max(1, MAX_API_NAME - suffix.length)).replace(/_+$/, '') || 'field';
+	return `${clean}${suffix}`;
+}
+
 function describeTab(object: string, tab: Tab): CatalogObject {
 	const t = types(tab);
 	const names = new Set<string>();
 	const fields: CatalogField[] = tab.headers.map((h, i) => {
 		const inferred = t.get(h.name) ?? { type: 'text' as FieldType };
-		let name = toApiName(h.name) || `column_${column(h.index).toLowerCase()}`;
-		if (names.has(name)) name = `${name}_${column(h.index).toLowerCase()}`;
+		const rawBase = toApiName(h.name) || `column_${column(h.index).toLowerCase()}`;
+		const root = RESERVED.has(rawBase) ? withSuffix(rawBase, '_field') : rawBase;
+		let name = root;
+		if (names.has(name) || RESERVED.has(name)) name = withSuffix(root, `_${column(h.index).toLowerCase()}`);
+		for (let n = 2; names.has(name) || RESERVED.has(name); n++) name = withSuffix(root, `_${n}`);
 		names.add(name);
+		const isChoice = inferred.type === 'select' || inferred.type === 'multiSelect';
+		let options: { value: string; label: string }[] | undefined;
+		if (isChoice && inferred.options) {
+			const seen = new Set<string>();
+			const cleaned = inferred.options.flatMap((o) => {
+				const value = o.trim();
+				if (!value || seen.has(value)) return [];
+				seen.add(value);
+				return [{ value, label: value }];
+			});
+			if (cleaned.length) options = cleaned;
+		}
 		return {
 			name,
 			label: h.name,
 			type: inferred.type,
-			...(inferred.options ? { options: inferred.options.map((o) => ({ value: o, label: o })) } : {}),
+			...(options?.length ? { options } : {}),
+			...(isChoice && !options?.length ? { constraints: { allowCustom: true } } : {}),
 			required: false,
 			createable: true,
 			updateable: true,
