@@ -4,6 +4,17 @@
 	"license": "Apache-2.0",
 	"type": "module",
 	"description": "The Airtable connector (spec §10.9): OAuth with PKCE, bases and tables from the metadata API, filtered reads, changes since a time, writes",
+	"homepage": "https://sharable.work/integrations",
+	"keywords": [
+		"sharable",
+		"connector",
+		"airtable",
+		"oauth2",
+		"pkce",
+		"data-integration",
+		"low-code",
+		"mcp"
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/sharablework/connectors.git",
