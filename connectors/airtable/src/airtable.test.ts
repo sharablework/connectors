@@ -124,4 +124,18 @@ describe('Airtable connector', () => {
 			[];
 		expect(bad).toMatchObject({ ok: false, error: { message: expect.stringMatching(/no field fldNope/) } });
 	});
+
+	it('de-collides reserved field names and allows custom values on empty select fields', async () => {
+		const f2 = fakeAirtable();
+		f2.bases[0].tables[0].fields.push(
+			{ id: 'fldCreatedBy', name: 'Created By', type: 'singleLineText' },
+			{ id: 'fldVersion', name: 'Version', type: 'number', options: { precision: 0 } },
+			{ id: 'fldEmptyChoice', name: 'Empty Choice', type: 'singleSelect', options: { choices: [] } },
+		);
+		const [obj] = (await at.catalog({ credential: f2.credential, fetch: f2.fetch }, { object: MEMBERS })).objects;
+		const by = Object.fromEntries((obj.fields ?? []).map((f) => [f.source.nativeName, f]));
+		expect(by.fldCreatedBy.name).toBe('created_by_field');
+		expect(by.fldVersion.name).toBe('version_field');
+		expect(by.fldEmptyChoice.constraints?.allowCustom).toBe(true);
+	});
 });

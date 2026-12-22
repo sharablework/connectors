@@ -3,7 +3,7 @@
  * (`StageName` → `stage_name`, `AccountId` → `account`, `Region__c` → `region`), with the native name in `source`.
  */
 import type { CatalogField, CatalogObject } from '@sharablework/connector-sdk';
-import { defaultFilterOps, type FieldType, toApiName } from '@sharablework/metadata';
+import { defaultFilterOps, type FieldType, RESERVED_FIELD_NAMES, toApiName } from '@sharablework/metadata';
 
 export interface SfField {
 	name: string;
@@ -110,7 +110,15 @@ function typeOf(f: SfField): FieldType | undefined {
 	}
 }
 
-/** Lower snake case names, unique within the object. */
+const RESERVED = new Set(RESERVED_FIELD_NAMES);
+const MAX_API_NAME = 63;
+
+function withSuffix(base: string, suffix: string): string {
+	const clean = base.slice(0, Math.max(1, MAX_API_NAME - suffix.length)).replace(/_+$/, '') || 'field';
+	return `${clean}${suffix}`;
+}
+
+/** Lower snake case names, unique within the object and never colliding with Sharable's reserved record fields. */
 function names(fields: SfField[]): Map<string, string> {
 	const out = new Map<string, string>();
 	const taken = new Set<string>();
@@ -121,8 +129,11 @@ function names(fields: SfField[]): Map<string, string> {
 	// Standard fields first, so they keep the plain names.
 	for (const f of [...fields].sort((a, b) => Number(a.name.endsWith('__c')) - Number(b.name.endsWith('__c')))) {
 		let n = f.name === 'Id' ? 'salesforce_id' : base(f);
-		if (taken.has(n)) n = toApiName(f.name);
-		for (let i = 2; taken.has(n); i++) n = `${toApiName(f.name)}_${i}`;
+		const nativeApi = toApiName(f.name);
+		if (taken.has(n) || RESERVED.has(n)) n = nativeApi;
+		if (RESERVED.has(n)) n = withSuffix(n, '_field');
+		const root = n;
+		for (let i = 2; taken.has(n) || RESERVED.has(n); i++) n = withSuffix(root, `_${i}`);
 		taken.add(n);
 		out.set(f.name, n);
 	}
@@ -141,17 +152,27 @@ export function describeObject(d: SfDescribe, currencyCode?: string): CatalogObj
 			continue;
 		}
 		const readOnly = f.type === 'id' || f.autoNumber || f.calculated;
-		const options =
-			type === 'select' || type === 'multiSelect'
-				? (f.picklistValues ?? []).filter((p) => p.active).map((p) => ({ value: p.value, label: p.label || p.value }))
-				: undefined;
+		const isChoice = type === 'select' || type === 'multiSelect';
+		let options: { value: string; label: string }[] | undefined;
+		if (isChoice) {
+			const seen = new Set<string>();
+			const cleaned = (f.picklistValues ?? [])
+				.filter((p) => p.active)
+				.flatMap((p) => {
+					const value = p.value?.trim();
+					if (!value || seen.has(value)) return [];
+					seen.add(value);
+					return [{ value, label: p.label?.trim() || value }];
+				});
+			if (cleaned.length) options = cleaned;
+		}
 		const constraints = {
-			...(type === 'text' && f.length ? { maxLength: f.length } : {}),
+			...(type === 'text' && typeof f.length === 'number' && f.length > 0 ? { maxLength: Math.trunc(f.length) } : {}),
 			...((type === 'number' || type === 'currency' || type === 'percent') && f.scale !== undefined
-				? { scale: Math.min(f.scale, 10) }
+				? { scale: Math.max(0, Math.min(Math.trunc(f.scale), 10)) }
 				: {}),
 			...(type === 'currency' && currencyCode ? { currencyCode } : {}),
-			...(f.type === 'combobox' ? { allowCustom: true } : {}),
+			...(f.type === 'combobox' || (isChoice && !options?.length) ? { allowCustom: true } : {}),
 		};
 		const role =
 			f.type === 'id'
@@ -175,7 +196,7 @@ export function describeObject(d: SfDescribe, currencyCode?: string): CatalogObj
 			label: f.label?.trim() || f.name,
 			type,
 			...(Object.keys(constraints).length ? { constraints } : {}),
-			...(options && options.length ? { options } : {}),
+			...(options?.length ? { options } : {}),
 			...(type === 'reference' && f.referenceTo?.length
 				? { reference: { targets: f.referenceTo, cardinality: 'one' as const } }
 				: {}),

@@ -72,4 +72,23 @@ describe('Google Sheets connector', () => {
 		const moved = await changes(ctx(), { object: OBJECT, fields: ['Name'], pageSize: 100, cursor: first.cursor });
 		expect(moved.expired).toBe(true);
 	});
+
+	it('de-collides reserved header names like ID, Created By and Version', async () => {
+		const f2 = fakeGoogleSheets();
+		f2.files[0].sheets.push({
+			sheetId: 99,
+			title: 'Audit',
+			rows: [
+				['ID', 'Created By', 'Version', 'Sample'],
+				['1', 'Ada', '2', 'yes'],
+			],
+		});
+		const [obj] = (await gs.catalog({ credential: f2.credential, fetch: f2.fetch }, { object: 'sheetCustomers/99' }))
+			.objects;
+		const by = Object.fromEntries((obj.fields ?? []).map((f) => [f.source.nativeName, f]));
+		expect(by.ID.name).toBe('id_field');
+		expect(by['Created By'].name).toBe('created_by_field');
+		expect(by.Version.name).toBe('version_field');
+		expect(by.Sample.name).toBe('sample_field');
+	});
 });

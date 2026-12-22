@@ -19,7 +19,7 @@ import {
 	type VendorRecord,
 	type WriteResult,
 } from '@sharablework/connector-sdk';
-import { type FieldType, type Filter, type FilterOp, toApiName } from '@sharablework/metadata';
+import { type FieldType, type Filter, type FilterOp, RESERVED_FIELD_NAMES, toApiName } from '@sharablework/metadata';
 
 const API = 'https://api.airtable.com/v0';
 const SCOPES = ['data.records:read', 'data.records:write', 'schema.bases:read', 'user.email:read'];
@@ -164,6 +164,14 @@ const FILTER_OPS: Partial<Record<FieldType, FilterOp[]>> = {
 	reference: ['isEmpty', 'isNotEmpty'],
 };
 
+const RESERVED = new Set(RESERVED_FIELD_NAMES);
+const MAX_API_NAME = 63;
+
+function withSuffix(base: string, suffix: string): string {
+	const clean = base.slice(0, Math.max(1, MAX_API_NAME - suffix.length)).replace(/_+$/, '') || 'field';
+	return `${clean}${suffix}`;
+}
+
 function describeTable(object: string, t: AtTable, baseName?: string): CatalogObject {
 	const names = new Set<string>();
 	const fields: CatalogField[] = [];
@@ -174,18 +182,36 @@ function describeTable(object: string, t: AtTable, baseName?: string): CatalogOb
 			unsupportedFields.push({ name: f.name, type: f.type });
 			continue;
 		}
-		let name = toApiName(f.name) || 'field';
-		for (let i = 2; names.has(name); i++) name = `${toApiName(f.name)}_${i}`;
+		const rawBase = toApiName(f.name) || 'field';
+		const root = RESERVED.has(rawBase) ? withSuffix(rawBase, '_field') : rawBase;
+		let name = root;
+		for (let i = 2; names.has(name) || RESERVED.has(name); i++) name = withSuffix(root, `_${i}`);
 		names.add(name);
 		const { base } = parseObject(object);
+		const isChoice = m.type === 'select' || m.type === 'multiSelect';
+		let options: { value: string; label: string }[] | undefined;
+		if (isChoice) {
+			const seen = new Set<string>();
+			const cleaned = (f.options?.choices ?? []).flatMap((c) => {
+				const value = c.name?.trim();
+				if (!value || seen.has(value)) return [];
+				seen.add(value);
+				return [{ value, label: value }];
+			});
+			if (cleaned.length) options = cleaned;
+		}
+		const constraints = {
+			...((m.type === 'number' || m.type === 'currency') && f.options?.precision !== undefined
+				? { scale: Math.max(0, Math.min(Math.trunc(f.options.precision), 10)) }
+				: {}),
+			...(isChoice && !options?.length ? { allowCustom: true } : {}),
+		};
 		fields.push({
 			name,
 			label: f.name,
 			...(f.description ? { description: f.description } : {}),
 			type: m.type,
-			...(f.options?.choices?.length
-				? { options: f.options.choices.map((c) => ({ value: c.name, label: c.name })) }
-				: {}),
+			...(options?.length ? { options } : {}),
 			...(m.type === 'reference' && f.options?.linkedTableId
 				? {
 						reference: {
@@ -194,9 +220,7 @@ function describeTable(object: string, t: AtTable, baseName?: string): CatalogOb
 						},
 					}
 				: {}),
-			...((m.type === 'number' || m.type === 'currency') && f.options?.precision !== undefined
-				? { constraints: { scale: f.options.precision } }
-				: {}),
+			...(Object.keys(constraints).length ? { constraints } : {}),
 			required: false,
 			createable: !m.readOnly,
 			updateable: !m.readOnly,

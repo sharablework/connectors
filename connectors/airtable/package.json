@@ -1,6 +1,6 @@
 {
 	"name": "@sharablework/connector-airtable",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"license": "Apache-2.0",
 	"type": "module",
 	"description": "The Airtable connector (spec §10.9): OAuth with PKCE, bases and tables from the metadata API, filtered reads, changes since a time, writes",

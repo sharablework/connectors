@@ -1,6 +1,15 @@
 import { type CallContext, ConnectorError, connectorRoutes } from '@sharablework/connector-sdk';
 import { runContractSuite } from '@sharablework/connector-sdk/contract';
+import {
+	type FieldDef,
+	newId,
+	RESERVED_FIELD_NAMES,
+	suggestClassification,
+	type TableDef,
+	validateTable,
+} from '@sharablework/metadata';
 import { describe, expect, it } from 'vitest';
+import { describeObject } from './describe.ts';
 import { fakeSalesforce } from './fake.ts';
 import { salesforceConnector, salesforceLoginUrl } from './index.ts';
 import { quote, where } from './soql.ts';
@@ -28,9 +37,155 @@ describe('Salesforce connector', () => {
 		expect(by.IsClosed).toMatchObject({ type: 'boolean', createable: false, required: false });
 		expect(by.Next_Step__c.name).toBe('next_step');
 		expect(by.Id).toMatchObject({ name: 'salesforce_id', role: 'key', createable: false });
+		expect(by.CreatedById).toMatchObject({ name: 'created_by_id', type: 'reference' });
+		expect(by.LastModifiedById).toMatchObject({ name: 'last_modified_by', type: 'reference' });
+		for (const f of opp.fields ?? []) expect(RESERVED_FIELD_NAMES).not.toContain(f.name);
 		const [acct] = (await sf.catalog(ctx(), { object: 'Account' })).objects;
 		expect(acct.unsupportedFields).toEqual([{ name: 'BillingAddress', type: 'address' }]);
 		expect(acct.fields?.find((f) => f.source.nativeName === 'Phone')?.classification?.labels).toEqual(['pii']);
+	});
+
+	it('avoids reserved field names, empty/duplicate picklists, and >63-char collisions so real orgs pass validateTable', () => {
+		const longBase = `${'a'.repeat(58)}__c`;
+		const obj = describeObject({
+			name: 'Opportunity',
+			label: 'Opportunity',
+			labelPlural: 'Opportunities',
+			createable: true,
+			updateable: true,
+			deletable: true,
+			queryable: true,
+			fields: [
+				{
+					name: 'Id',
+					label: 'Record ID',
+					type: 'id',
+					nillable: false,
+					createable: false,
+					updateable: false,
+					defaultedOnCreate: true,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: 'CreatedById',
+					label: 'Created By ID',
+					type: 'reference',
+					relationshipName: 'CreatedBy',
+					referenceTo: ['User'],
+					nillable: false,
+					createable: false,
+					updateable: false,
+					defaultedOnCreate: true,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: 'Version__c',
+					label: 'Version',
+					type: 'double',
+					scale: 15,
+					nillable: true,
+					createable: true,
+					updateable: true,
+					defaultedOnCreate: false,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: 'sample',
+					label: 'Sample',
+					type: 'boolean',
+					nillable: false,
+					createable: true,
+					updateable: true,
+					defaultedOnCreate: false,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: 'Empty_Picklist__c',
+					label: 'Empty Picklist',
+					type: 'picklist',
+					picklistValues: [{ value: 'Old', label: 'Old', active: false }],
+					nillable: true,
+					createable: true,
+					updateable: true,
+					defaultedOnCreate: false,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: 'Messy_Picklist__c',
+					label: 'Messy Picklist',
+					type: 'picklist',
+					picklistValues: [
+						{ value: '', label: 'Blank', active: true },
+						{ value: 'Open', label: 'Open', active: true },
+						{ value: 'Open', label: 'Open 2', active: true },
+					],
+					nillable: true,
+					createable: true,
+					updateable: true,
+					defaultedOnCreate: false,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: longBase,
+					label: 'Long 1',
+					type: 'string',
+					length: 0,
+					nillable: true,
+					createable: true,
+					updateable: true,
+					defaultedOnCreate: false,
+					filterable: true,
+					sortable: true,
+				},
+				{
+					name: `${'a'.repeat(58)}_2__c`,
+					label: 'Long 2',
+					type: 'string',
+					length: 100,
+					nillable: true,
+					createable: true,
+					updateable: true,
+					defaultedOnCreate: false,
+					filterable: true,
+					sortable: true,
+				},
+			],
+		});
+		const by = Object.fromEntries((obj.fields ?? []).map((f) => [f.source.nativeName, f]));
+		expect(by.CreatedById.name).toBe('created_by_id');
+		expect(by.Version__c.name).toBe('version_c');
+		expect(by.Version__c.constraints?.scale).toBe(10);
+		expect(by.sample.name).toBe('sample_field');
+		expect(by.Empty_Picklist__c.constraints?.allowCustom).toBe(true);
+		expect(by.Messy_Picklist__c.options).toEqual([{ value: 'Open', label: 'Open' }]);
+		expect(by[longBase].constraints?.maxLength).toBeUndefined();
+
+		const table: TableDef = {
+			id: newId('tbl'),
+			name: 'opportunity',
+			label: obj.label,
+			pluralLabel: obj.pluralLabel ?? 'Opportunities',
+			storage: 'live',
+			connection: { connection: 'salesforce', object: obj.name },
+			capabilities: obj.capabilities,
+			fields: (obj.fields ?? []).map((f): FieldDef => {
+				const base = {
+					...f,
+					id: newId('fld'),
+					classification: f.classification ?? suggestClassification(f.name, f.type),
+				};
+				if (base.type !== 'reference') return base as FieldDef;
+				const { reference: _r, ...rest } = base;
+				return { ...rest, type: 'text' } as FieldDef;
+			}),
+		};
+		expect(validateTable(table)).toEqual([]);
 	});
 
 	it('escapes every value, so text can never change the query', async () => {
