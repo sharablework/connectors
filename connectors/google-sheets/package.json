@@ -4,6 +4,17 @@
 	"license": "Apache-2.0",
 	"type": "module",
 	"description": "The Google Sheets connector (spec §10.9): OAuth, each sheet tab as an object with its header row as fields, reads, appends and edits",
+	"homepage": "https://sharable.work/integrations",
+	"keywords": [
+		"sharable",
+		"connector",
+		"google-sheets",
+		"spreadsheets",
+		"oauth2",
+		"data-integration",
+		"low-code",
+		"mcp"
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/sharablework/connectors.git",

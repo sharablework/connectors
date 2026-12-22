@@ -4,6 +4,17 @@
 	"license": "Apache-2.0",
 	"type": "module",
 	"description": "The Snowflake connector (spec §4, phase 6 warehouse connectors): a programmatic access token at the customer's account, tables and views from the catalog, filtered live reads, and summaries run in Snowflake (aggregate push-down)",
+	"homepage": "https://sharable.work/integrations",
+	"keywords": [
+		"sharable",
+		"connector",
+		"snowflake",
+		"data-warehouse",
+		"sql",
+		"data-integration",
+		"low-code",
+		"mcp"
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/sharablework/connectors.git",
