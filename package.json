@@ -17,7 +17,7 @@
 		"publish:packages": "tsx scripts/publish-packages.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
+		"@biomejs/biome": "2.6.11",
 		"@types/node": "^24.13.3",
 		"tsx": "^4.23.15",
 		"typescript": "^7.0.2",
